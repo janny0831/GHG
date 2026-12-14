@@ -133,7 +133,8 @@
                                             <th class="px-2 py-2 text-center">4L</th>
                                             <th class="px-2 py-2 text-center">5L</th>
                                             <th class="px-2 py-2 text-center">6L</th>
-                                            <th class="px-4 py-2 text-right bg-slate-50/50">小計</th>
+                                            <th class="px-2 py-2 text-center">不領(人)</th>
+                                            <th class="px-4 py-2 text-right bg-slate-50/50">小計(件)</th>
                                         </tr>
                                     </thead>
                                     <tbody id="unit-stats-tbody" class="bg-white"></tbody>
@@ -287,6 +288,11 @@
         const SIZES = ['S', 'M', 'L', 'XL', '2L', '3L', '4L', '5L', '6L'];
         const DEFAULT_ITEMS = ['短袖', '長袖', '背心', '外套'];
         
+        // 件數:沒選過就當 1 件
+        const SKIP = '不領';
+        const getQty = (e, item) => (e.qty && e.qty[item]) || 1;
+        const sumQty = (list, item) => list.reduce((n, e) => n + getQty(e, item), 0);
+
         // 核心狀態
         let employees = [];
         let config = {
@@ -466,8 +472,13 @@
             SIZES.forEach(s => { stats['男'].t[s] = 0; stats['女'].t[s] = 0; });
             unitEmps.forEach(e => {
                 if (e.gender && e.sizes[currentStatItem]) {
-                    stats[e.gender].t[e.sizes[currentStatItem]]++;
-                    stats[e.gender].total++;
+                    const size = e.sizes[currentStatItem];
+                    if (size === SKIP) {
+                        stats[e.gender].skip = (stats[e.gender].skip || 0) + 1;
+                    } else {
+                        stats[e.gender].t[size] += getQty(e, currentStatItem);
+                        stats[e.gender].total += getQty(e, currentStatItem);
+                    }
                 }
             });
             
@@ -475,6 +486,7 @@
                 <tr>
                     <td class="px-4 py-2 font-bold ${g==='男'?'text-blue-600 bg-blue-50/30':'text-pink-600 bg-pink-50/30'}">${g}生</td>
                     ${SIZES.map(s => `<td class="px-2 py-2 text-center ${stats[g].t[s]>0?'font-black text-slate-800':'text-slate-300'}">${stats[g].t[s]}</td>`).join('')}
+                    <td class="px-2 py-2 text-center text-slate-500 font-bold">${stats[g].skip || 0}</td>
                     <td class="px-4 py-2 text-right font-black bg-slate-50/50">${stats[g].total}</td>
                 </tr>
             `).join('');
@@ -502,6 +514,10 @@
                                         ${SIZES.map(sz => `
                                             <button onclick="updateSize('${emp.id}', '${item}', '${sz}')" class="min-w-[40px] px-2 py-1.5 rounded-lg text-xs font-black transition-all border ${emp.sizes[item] === sz ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 text-slate-500 border-transparent hover:border-slate-200'}">${sz}</button>
                                         `).join('')}
+                                        <button onclick="updateSize('${emp.id}', '${item}', '${SKIP}')" class="ml-2 px-3 py-1.5 rounded-lg text-xs font-black transition-all border ${emp.sizes[item] === SKIP ? 'bg-slate-700 text-white border-slate-700' : 'bg-white text-slate-500 border-slate-200'}">不領</button>
+                                        <span class="ml-2 flex gap-1">
+                                            ${[1, 2].map(n => `<button onclick="updateQty('${emp.id}', '${item}', ${n})" ${emp.sizes[item] === SKIP ? 'disabled' : ''} class="px-3 py-1.5 rounded-lg text-xs font-black transition-all border ${emp.sizes[item] === SKIP ? 'bg-white text-slate-300 border-slate-100' : (emp.sizes[item] && getQty(emp, item) === n) || (emp.qty && emp.qty[item] === n) ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-500 border-slate-200'}">${n}件</button>`).join('')}
+                                        </span>
                                     </div>
                                 </div>
                             `).join('')}
@@ -555,20 +571,24 @@
             const m = {}, f = {};
             SIZES.forEach(s => { m[s] = 0; f[s] = 0; });
             employees.forEach(e => {
-                if (e.gender === '男' && e.sizes[summaryActiveItem]) m[e.sizes[summaryActiveItem]]++;
-                if (e.gender === '女' && e.sizes[summaryActiveItem]) f[e.sizes[summaryActiveItem]]++;
+                const size = e.sizes[summaryActiveItem];
+                if (e.gender === '男' && SIZES.includes(size)) m[size] += getQty(e, summaryActiveItem);
+                if (e.gender === '女' && SIZES.includes(size)) f[size] += getQty(e, summaryActiveItem);
             });
+
+            const skipCount = g => employees.filter(e => e.gender === g && e.sizes[summaryActiveItem] === SKIP).length;
+            const pieces = o => SIZES.reduce((n, s) => n + o[s], 0);
 
             document.getElementById('global-summary-grid').innerHTML = `
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div class="bg-white p-6 rounded-3xl border border-blue-100 shadow-sm">
-                        <div class="flex items-center gap-2 mb-4 text-blue-600 font-bold"><i data-lucide="user" size="20"></i> 男生 (${summaryActiveItem}) 總計</div>
+                        <div class="flex items-center gap-2 mb-4 text-blue-600 font-bold"><i data-lucide="user" size="20"></i> 男生 (${summaryActiveItem}) 總計 ${pieces(m)} 件,不領 ${skipCount('男')} 人</div>
                         <div class="grid grid-cols-3 gap-3">
                             ${SIZES.map(s => `<div class="bg-blue-50/50 p-3 rounded-2xl text-center"><div class="text-blue-400 text-[10px] font-bold mb-1">${s}</div><div class="text-2xl font-black text-blue-700">${m[s]}</div></div>`).join('')}
                         </div>
                     </div>
                     <div class="bg-white p-6 rounded-3xl border border-pink-100 shadow-sm">
-                        <div class="flex items-center gap-2 mb-4 text-pink-600 font-bold"><i data-lucide="user" size="20"></i> 女生 (${summaryActiveItem}) 總計</div>
+                        <div class="flex items-center gap-2 mb-4 text-pink-600 font-bold"><i data-lucide="user" size="20"></i> 女生 (${summaryActiveItem}) 總計 ${pieces(f)} 件,不領 ${skipCount('女')} 人</div>
                         <div class="grid grid-cols-3 gap-3">
                             ${SIZES.map(s => `<div class="bg-pink-50/50 p-3 rounded-2xl text-center"><div class="text-pink-400 text-[10px] font-bold mb-1">${s}</div><div class="text-2xl font-black text-pink-700">${f[s]}</div></div>`).join('')}
                         </div>
@@ -606,7 +626,16 @@
             if (emp) {
                 if (emp.sizes[item] === sz) delete emp.sizes[item];
                 else emp.sizes[item] = sz;
+                if (emp.sizes[item] === SKIP && emp.qty) delete emp.qty[item];
             }
+            saveAndRefresh();
+        }
+
+        function updateQty(id, item, n) {
+            const emp = employees.find(e => e.id === id);
+            if (!emp || emp.sizes[item] === SKIP) return;
+            emp.qty = emp.qty || {};
+            emp.qty[item] = n;
             saveAndRefresh();
         }
 
@@ -798,18 +827,19 @@
             summaryData.push(['女生總數', totalF, '人']);
             summaryData.push([]);
             summaryData.push(['【全公司各項目尺寸總計】']);
-            summaryData.push(['項目', '性別', ...SIZES, '合計']);
+            summaryData.push(['項目', '性別', ...SIZES, '合計(件)', '不領(人)']);
 
             config.activeItems.forEach(item => {
                 ['男', '女'].forEach(g => {
                     const row = [item, g === '男' ? '男性' : '女性'];
                     let rowTotal = 0;
                     SIZES.forEach(sz => {
-                        const count = employees.filter(e => e.gender === g && e.sizes[item] === sz).length;
+                        const count = sumQty(employees.filter(e => e.gender === g && e.sizes[item] === sz), item);
                         row.push(count);
                         rowTotal += count;
                     });
                     row.push(rowTotal);
+                    row.push(employees.filter(e => e.gender === g && e.sizes[item] === SKIP).length);
                     summaryData.push(row);
                 });
             });
@@ -833,25 +863,27 @@
                 unitEmps.forEach(emp => {
                     const row = [emp.name, emp.gender || '未填寫'];
                     config.activeItems.forEach(item => {
-                        row.push(emp.sizes[item] || '未填寫');
+                        const size = emp.sizes[item];
+                        row.push(!size ? '未填寫' : size === SKIP ? SKIP : `${size}(${getQty(emp, item)}件)`);
                     });
                     unitData.push(row);
                 });
                 
                 unitData.push([]);
                 unitData.push(['【單位各項目尺寸總計】']);
-                unitData.push(['項目', '性別', ...SIZES, '小計']);
+                unitData.push(['項目', '性別', ...SIZES, '小計(件)', '不領(人)']);
                 
                 config.activeItems.forEach(item => {
                     ['男', '女'].forEach(g => {
                         const row = [item, g];
                         let rowTotal = 0;
                         SIZES.forEach(sz => {
-                            const count = unitEmps.filter(e => e.gender === g && e.sizes[item] === sz).length;
+                            const count = sumQty(unitEmps.filter(e => e.gender === g && e.sizes[item] === sz), item);
                             row.push(count);
                             rowTotal += count;
                         });
                         row.push(rowTotal);
+                        row.push(unitEmps.filter(e => e.gender === g && e.sizes[item] === SKIP).length);
                         unitData.push(row);
                     });
                 });
@@ -882,6 +914,7 @@
         window.selectUnit = selectUnit;
         window.updateGender = updateGender;
         window.updateSize = updateSize;
+        window.updateQty = updateQty;
         window.toggleProjectItem = toggleProjectItem;
         window.removeEmployee = removeEmployee;
         window.setSummaryItem = setSummaryItem;
