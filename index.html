@@ -288,10 +288,22 @@
         const SIZES = ['S', 'M', 'L', 'XL', '2L', '3L', '4L', '5L', '6L'];
         const DEFAULT_ITEMS = ['短袖', '長袖', '背心', '外套'];
         
-        // 件數:沒選過就當 1 件
+        // 每個項目最多 2 件,第 2 件可以選不同尺寸
         const SKIP = '不領';
-        const getQty = (e, item) => (e.qty && e.qty[item]) || 1;
-        const sumQty = (list, item) => list.reduce((n, e) => n + getQty(e, item), 0);
+        const getSecond = (e, item) => {
+            if (e.sizes[item] === SKIP) return '';
+            if (e.size2 && e.size2[item]) return e.size2[item];
+            return (e.qty && e.qty[item] === 2) ? (e.sizes[item] || '') : '';  // 之前按過「2件」的資料
+        };
+        const piecesOf = (e, item) => [e.sizes[item], getSecond(e, item)].filter(z => z && z !== SKIP);
+        const countSize = (list, item, size) => list.reduce((n, e) => n + piecesOf(e, item).filter(z => z === size).length, 0);
+        const sizeText = (e, item) => {
+            const p = piecesOf(e, item);
+            if (e.sizes[item] === SKIP) return SKIP;
+            if (!p.length) return '未填寫';
+            if (p.length === 2 && p[0] === p[1]) return `${p[0]}(2件)`;
+            return p.map(z => `${z}(1件)`).join('、');
+        };
 
         // 核心狀態
         let employees = [];
@@ -472,12 +484,10 @@
             SIZES.forEach(s => { stats['男'].t[s] = 0; stats['女'].t[s] = 0; });
             unitEmps.forEach(e => {
                 if (e.gender && e.sizes[currentStatItem]) {
-                    const size = e.sizes[currentStatItem];
-                    if (size === SKIP) {
+                    if (e.sizes[currentStatItem] === SKIP) {
                         stats[e.gender].skip = (stats[e.gender].skip || 0) + 1;
                     } else {
-                        stats[e.gender].t[size] += getQty(e, currentStatItem);
-                        stats[e.gender].total += getQty(e, currentStatItem);
+                        piecesOf(e, currentStatItem).forEach(z => { stats[e.gender].t[z]++; stats[e.gender].total++; });
                     }
                 }
             });
@@ -508,16 +518,22 @@
                         </div>
                         <div class="grid grid-cols-1 gap-4">
                             ${config.activeItems.map(item => `
-                                <div class="flex flex-col md:flex-row md:items-center gap-2">
-                                    <div class="w-20 text-xs font-black text-slate-500 shrink-0">${item}</div>
-                                    <div class="flex flex-wrap gap-1">
-                                        ${SIZES.map(sz => `
-                                            <button onclick="updateSize('${emp.id}', '${item}', '${sz}')" class="min-w-[40px] px-2 py-1.5 rounded-lg text-xs font-black transition-all border ${emp.sizes[item] === sz ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 text-slate-500 border-transparent hover:border-slate-200'}">${sz}</button>
-                                        `).join('')}
-                                        <button onclick="updateSize('${emp.id}', '${item}', '${SKIP}')" class="ml-2 px-3 py-1.5 rounded-lg text-xs font-black transition-all border ${emp.sizes[item] === SKIP ? 'bg-slate-700 text-white border-slate-700' : 'bg-white text-slate-500 border-slate-200'}">不領</button>
-                                        <span class="ml-2 flex gap-1">
-                                            ${[1, 2].map(n => `<button onclick="updateQty('${emp.id}', '${item}', ${n})" ${emp.sizes[item] === SKIP ? 'disabled' : ''} class="px-3 py-1.5 rounded-lg text-xs font-black transition-all border ${emp.sizes[item] === SKIP ? 'bg-white text-slate-300 border-slate-100' : (emp.sizes[item] && getQty(emp, item) === n) || (emp.qty && emp.qty[item] === n) ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-500 border-slate-200'}">${n}件</button>`).join('')}
-                                        </span>
+                                <div class="flex flex-col md:flex-row md:items-start gap-2">
+                                    <div class="w-20 text-xs font-black text-slate-500 shrink-0 md:pt-2">${item}</div>
+                                    <div class="space-y-2">
+                                        ${[1, 2].map(n => {
+                                            const skip = emp.sizes[item] === SKIP;
+                                            const picked = n === 1 ? emp.sizes[item] : getSecond(emp, item);
+                                            const locked = n === 2 && (skip || !emp.sizes[item]);
+                                            return `
+                                            <div class="flex flex-wrap items-center gap-1">
+                                                <span class="w-12 text-[11px] font-bold ${n === 1 ? 'text-indigo-600' : 'text-emerald-600'}">第${n}件</span>
+                                                ${SIZES.map(sz => `
+                                                    <button onclick="updateSize('${emp.id}', '${item}', '${sz}', ${n})" ${locked ? 'disabled' : ''} class="min-w-[40px] px-2 py-1.5 rounded-lg text-xs font-black transition-all border ${picked === sz ? (n === 1 ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-emerald-600 text-white border-emerald-600') : locked ? 'bg-white text-slate-300 border-transparent' : 'bg-slate-50 text-slate-500 border-transparent hover:border-slate-200'}">${sz}</button>
+                                                `).join('')}
+                                                ${n === 1 ? `<button onclick="updateSize('${emp.id}', '${item}', '${SKIP}', 1)" class="ml-2 px-3 py-1.5 rounded-lg text-xs font-black transition-all border ${skip ? 'bg-slate-700 text-white border-slate-700' : 'bg-white text-slate-500 border-slate-200'}">不領</button>` : ''}
+                                            </div>`;
+                                        }).join('')}
                                     </div>
                                 </div>
                             `).join('')}
@@ -571,9 +587,8 @@
             const m = {}, f = {};
             SIZES.forEach(s => { m[s] = 0; f[s] = 0; });
             employees.forEach(e => {
-                const size = e.sizes[summaryActiveItem];
-                if (e.gender === '男' && SIZES.includes(size)) m[size] += getQty(e, summaryActiveItem);
-                if (e.gender === '女' && SIZES.includes(size)) f[size] += getQty(e, summaryActiveItem);
+                const list = e.gender === '男' ? m : e.gender === '女' ? f : null;
+                if (list) piecesOf(e, summaryActiveItem).forEach(z => list[z]++);
             });
 
             const skipCount = g => employees.filter(e => e.gender === g && e.sizes[summaryActiveItem] === SKIP).length;
@@ -621,21 +636,25 @@
             saveAndRefresh();
         }
 
-        function updateSize(id, item, sz) {
+        function updateSize(id, item, sz, n) {
             const emp = employees.find(e => e.id === id);
-            if (emp) {
-                if (emp.sizes[item] === sz) delete emp.sizes[item];
-                else emp.sizes[item] = sz;
-                if (emp.sizes[item] === SKIP && emp.qty) delete emp.qty[item];
+            if (!emp) return;
+            let first = emp.sizes[item] || '';
+            let second = getSecond(emp, item);
+            if (n === 2) {
+                if (!first || first === SKIP) return;
+                second = second === sz ? '' : sz;
+            } else if (first === sz) {
+                first = second;   // 取消第 1 件時,第 2 件往前遞補
+                second = '';
+            } else {
+                first = sz;
+                if (sz === SKIP) second = '';
             }
-            saveAndRefresh();
-        }
-
-        function updateQty(id, item, n) {
-            const emp = employees.find(e => e.id === id);
-            if (!emp || emp.sizes[item] === SKIP) return;
-            emp.qty = emp.qty || {};
-            emp.qty[item] = n;
+            if (first) emp.sizes[item] = first; else delete emp.sizes[item];
+            emp.size2 = emp.size2 || {};
+            if (second) emp.size2[item] = second; else delete emp.size2[item];
+            if (emp.qty) delete emp.qty[item];
             saveAndRefresh();
         }
 
@@ -834,7 +853,7 @@
                     const row = [item, g === '男' ? '男性' : '女性'];
                     let rowTotal = 0;
                     SIZES.forEach(sz => {
-                        const count = sumQty(employees.filter(e => e.gender === g && e.sizes[item] === sz), item);
+                        const count = countSize(employees.filter(e => e.gender === g), item, sz);
                         row.push(count);
                         rowTotal += count;
                     });
@@ -863,8 +882,7 @@
                 unitEmps.forEach(emp => {
                     const row = [emp.name, emp.gender || '未填寫'];
                     config.activeItems.forEach(item => {
-                        const size = emp.sizes[item];
-                        row.push(!size ? '未填寫' : size === SKIP ? SKIP : `${size}(${getQty(emp, item)}件)`);
+                        row.push(sizeText(emp, item));
                     });
                     unitData.push(row);
                 });
@@ -878,7 +896,7 @@
                         const row = [item, g];
                         let rowTotal = 0;
                         SIZES.forEach(sz => {
-                            const count = sumQty(unitEmps.filter(e => e.gender === g && e.sizes[item] === sz), item);
+                            const count = countSize(unitEmps.filter(e => e.gender === g), item, sz);
                             row.push(count);
                             rowTotal += count;
                         });
@@ -914,7 +932,6 @@
         window.selectUnit = selectUnit;
         window.updateGender = updateGender;
         window.updateSize = updateSize;
-        window.updateQty = updateQty;
         window.toggleProjectItem = toggleProjectItem;
         window.removeEmployee = removeEmployee;
         window.setSummaryItem = setSummaryItem;
