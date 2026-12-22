@@ -24,7 +24,20 @@
 </head>
 <body class="bg-slate-100 min-h-screen">
 
-    <div id="welcome-screen" class="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
+    <div id="login-screen" class="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl p-10 max-w-md w-full text-center border border-slate-100">
+            <div class="w-24 h-24 bg-indigo-50 text-indigo-600 rounded-full flex items-center justify-center mx-auto mb-8"><i data-lucide="shirt" size="48"></i></div>
+            <h1 class="text-2xl font-black text-slate-800 mb-3">大量管理部 尺寸登記系統</h1>
+            <p class="text-slate-400 mb-8 font-medium">請選擇單位並輸入密碼</p>
+            <form onsubmit="doLogin(event)" class="space-y-4">
+                <select id="login-unit" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 font-bold"></select>
+                <input type="password" id="login-password" placeholder="密碼" autocomplete="current-password" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 text-center tracking-widest font-bold">
+                <button id="login-btn" class="w-full bg-indigo-600 text-white py-4 rounded-2xl hover:bg-indigo-700 transition font-bold shadow-lg active:scale-95">登入</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="welcome-screen" class="hide min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
         <div class="bg-white rounded-3xl shadow-2xl p-10 max-w-md w-full text-center border border-slate-100">
             <div class="w-24 h-24 bg-indigo-50 text-indigo-600 rounded-full flex items-center justify-center mx-auto mb-8">
                 <i data-lucide="layout-list" size="48"></i>
@@ -40,6 +53,11 @@
                 <button onclick="downloadTemplate()" class="w-full flex items-center justify-center gap-3 bg-white border-2 border-slate-100 text-slate-600 py-4 px-6 rounded-2xl hover:bg-slate-50 transition-all font-bold active:scale-95">
                     <i data-lucide="file-down"></i> 下載名單範例檔
                 </button>
+                <button onclick="importLegacy()" class="w-full flex items-center justify-center gap-3 bg-white border-2 border-slate-100 text-slate-600 py-4 px-6 rounded-2xl hover:bg-slate-50 transition-all font-bold active:scale-95">
+                    <i data-lucide="database"></i> 搬移舊系統資料
+                </button>
+                <button id="btn-enter" onclick="showMainApp()" class="w-full py-3 text-indigo-600 font-bold rounded-2xl hover:bg-indigo-50 transition">直接進入系統</button>
+                <button onclick="logout()" class="w-full py-2 text-slate-400 text-sm font-bold">登出</button>
             </div>
         </div>
     </div>
@@ -87,10 +105,14 @@
             
             <div class="p-4 border-t border-slate-200 space-y-2 pb-10 md:pb-4">
                 <button id="btn-restart-sys" onclick="goHomeAndClear()" class="w-full py-2.5 flex items-center justify-center gap-2 text-sm font-bold text-slate-500 bg-slate-50 rounded-xl hover:bg-slate-100 transition active:scale-95 border border-slate-200">
-                    <i data-lucide="refresh-ccw" size="18"></i> 重設系統
+                    <i data-lucide="refresh-ccw" size="18"></i> 清空全部資料
                 </button>
-                <button id="btn-admin-toggle" onclick="toggleAdmin()" class="w-full py-2.5 flex items-center justify-center gap-2 text-sm font-bold text-indigo-600 bg-indigo-50 rounded-xl hover:bg-indigo-100 transition active:scale-95">
-                    <i data-lucide="unlock" size="18"></i> 管理員登入
+                <p id="save-status" class="text-center text-xs text-slate-400 font-bold"></p>
+                <button onclick="openPwModal()" class="w-full py-2.5 flex items-center justify-center gap-2 text-sm font-bold text-slate-500 bg-slate-50 rounded-xl hover:bg-slate-100 transition border border-slate-200">
+                    <i data-lucide="key-round" size="18"></i> 修改密碼
+                </button>
+                <button onclick="logout()" class="w-full py-2.5 flex items-center justify-center gap-2 text-sm font-bold text-indigo-600 bg-indigo-50 rounded-xl hover:bg-indigo-100 transition active:scale-95">
+                    <i data-lucide="log-out" size="18"></i> 登出
                 </button>
             </div>
         </aside>
@@ -224,6 +246,7 @@
                         <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
                             <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
                                 <h3 class="font-bold text-slate-800">名單總覽 (<span id="manage-total-count">0</span>)</h3>
+                                <button onclick="exportEmployeeList()" class="ml-auto mr-2 whitespace-nowrap bg-emerald-600 text-white py-1.5 px-4 rounded-lg hover:bg-emerald-700 font-bold text-xs">匯出名單 (XLSX)</button>
                                 <div class="relative w-48">
                                     <i data-lucide="search" size="14" class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
                                     <input type="text" id="manage-search" oninput="renderManageList()" placeholder="搜尋..." class="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 transition">
@@ -231,6 +254,14 @@
                             </div>
                             <div id="manage-employee-list" class="divide-y divide-slate-100 max-h-[400px] overflow-y-auto custom-scrollbar"></div>
                         </div>
+                    </section>
+
+                    <section class="mb-10">
+                        <div class="flex items-center gap-2 mb-4">
+                            <div class="w-8 h-8 bg-indigo-600 text-white rounded-lg flex items-center justify-center"><i data-lucide="key-round" size="18"></i></div>
+                            <h3 class="text-xl font-bold text-slate-800">3. 單位密碼</h3>
+                        </div>
+                        <div id="unit-password-list" class="bg-white rounded-3xl border border-slate-200 shadow-sm divide-y divide-slate-100"></div>
                     </section>
                 </div>
             </div>
@@ -251,43 +282,24 @@
         </div>
     </div>
 
-    <div id="password-modal" class="fixed inset-0 bg-slate-900/50 z-[110] flex items-center justify-center p-4 opacity-0 pointer-events-none transition-opacity duration-300">
-        <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 transform scale-95 transition-transform duration-300" id="password-box">
-            <h3 class="text-xl font-black text-center text-slate-800 mb-2">管理員驗證</h3>
-            <p class="text-slate-500 text-sm text-center mb-6 font-medium">請輸入管理密碼</p>
-            <input type="password" id="admin-password-input" placeholder="密碼" onkeyup="if(event.key === 'Enter') verifyPassword()" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 mb-6 text-center tracking-widest font-bold">
+    <div id="password-modal" class="hide fixed inset-0 bg-slate-900/50 z-[110] flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6">
+            <h3 class="text-xl font-black text-center text-slate-800 mb-6">修改密碼</h3>
+            <input type="password" id="pw-old" placeholder="舊密碼" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none mb-3 text-center">
+            <input type="password" id="pw-new" placeholder="新密碼 (3 碼以上英文或數字)" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none mb-3 text-center">
+            <input type="password" id="pw-new2" placeholder="再輸入一次新密碼" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none mb-6 text-center">
             <div class="flex gap-3">
-                <button onclick="closePasswordModal()" class="flex-1 py-3 bg-slate-100 text-slate-600 font-bold rounded-xl hover:bg-slate-200 transition">取消</button>
-                <button onclick="verifyPassword()" class="flex-1 py-3 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 transition shadow-lg">登入</button>
+                <button onclick="closePwModal()" class="flex-1 py-3 bg-slate-100 text-slate-600 font-bold rounded-xl">取消</button>
+                <button onclick="changePassword()" class="flex-1 py-3 bg-indigo-600 text-white font-bold rounded-xl">儲存</button>
             </div>
         </div>
     </div>
 
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js";
-        import { getAnalytics } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-analytics.js";
-        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js";
-
-        const firebaseConfig = {
-            apiKey: "AIzaSyD4xB2mpR2pUZBMjyTFjX4NVoZw1unotlE",
-            authDomain: "ghgtl-5f69d.firebaseapp.com",
-            projectId: "ghgtl-5f69d",
-            storageBucket: "ghgtl-5f69d.firebasestorage.app",
-            messagingSenderId: "528274392886",
-            appId: "1:528274392886:web:6c6475a0621f497a26d597",
-            measurementId: "G-W22Y07F9LJ"
-        };
-
-        const app = initializeApp(firebaseConfig);
-        const analytics = getAnalytics(app);
-        const db = getFirestore(app);
-        
-        // 資料庫路徑設定
-        const dataDocRef = doc(db, 'clothingApp_multiItem', 'mainData');
+    <script>
+        // ★ 部署後把 Apps Script 的網址貼在兩個引號中間
+        const GAS_URL = 'https://script.google.com/macros/s/AKfycbz1k_VJi3u51MEKC7jCIEVXadYxr_o5oc0WBt_8NpdPN0TiEDt5b6R1P44dPGNK8fpiCA/exec';
 
         const SIZES = ['S', 'M', 'L', 'XL', '2L', '3L', '4L', '5L', '6L'];
-        const DEFAULT_ITEMS = ['短袖', '長袖', '背心', '外套'];
-        
         // 每個項目最多 2 件,第 2 件可以選不同尺寸
         const SKIP = '不領';
         const getSecond = (e, item) => {
@@ -305,127 +317,171 @@
             return p.map(z => `${z}(1件)`).join('、');
         };
 
-        // 核心狀態
         let employees = [];
-        let config = {
-            activeItems: ['短袖'], // 目前正在登記的項目
-            allItems: [...DEFAULT_ITEMS] // 系統已知的所有可選項目
-        };
-        let selectedUnit = null;
-        let activeTab = 'list';
-        let summaryActiveItem = null;
-        let isMobileMenuOpen = false;
-        let isAdmin = sessionStorage.getItem('clothingAdmin') === 'true';
-        let confirmActionCallback = null;
+        let config = { activeItems: ['短袖'], allItems: ['短袖', '長袖', '背心', '外套'] };
+        let passwords = [];
+        let selectedUnit = null, activeTab = 'list', summaryActiveItem = null;
+        let isMobileMenuOpen = false, isAdmin = false, confirmActionCallback = null;
+        let token = sessionStorage.getItem('sizeToken') || '';
+        let queue = Promise.resolve(), pending = 0, writeCount = 0;
+        const $ = id => document.getElementById(id);
 
-        window.onload = () => {
-            loadAllData();
-            setupFiles();
-            updateAdminUI();
-            lucide.createIcons();
-            
-            // 綁定確認按鈕事件
-            document.getElementById('confirm-action-btn').onclick = () => { 
-                if (confirmActionCallback) confirmActionCallback(); 
-                closeConfirmModal(); 
-            };
-        };
-
-        function setupFiles() {
-            document.getElementById('file-input-initial').addEventListener('change', (e) => handleFile(e, true));
-            document.getElementById('file-input-incremental').addEventListener('change', (e) => handleFile(e, false));
+        async function api(action, data) {
+            const res = await fetch(GAS_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(Object.assign({ action, token }, data || {}))
+            });
+            const json = await res.json();
+            if (!json.ok) { const e = new Error(json.error); e.code = json.code; throw e; }
+            return json;
         }
 
-        // --- Firebase 連線取代 localStorage ---
-        function loadAllData() {
-            onSnapshot(dataDocRef, (docSnap) => {
-                if (docSnap.exists()) {
-                    const data = docSnap.data();
-                    employees = data.employees || [];
-                    config = data.config || { activeItems: ['短袖'], allItems: [...DEFAULT_ITEMS] };
-                    
-                    if (employees.length > 0) {
-                        if (!selectedUnit || !employees.some(e => e.unit === selectedUnit)) {
-                            selectedUnit = employees[0].unit;
-                        }
-                        if (!summaryActiveItem && config.activeItems.length > 0) {
-                            summaryActiveItem = config.activeItems[0];
-                        }
-                        showMainApp();
-                        renderAll();
-                    } else {
-                        document.getElementById('welcome-screen').classList.remove('hide');
-                        document.getElementById('main-app').classList.add('hide');
-                    }
-                } else {
-                    console.log("資料庫尚未建立，等待第一次匯入資料...");
-                }
-            }, (error) => {
-                console.error("Firebase 連線發生錯誤:", error);
+        // 所有寫入依序送出,避免順序錯亂
+        function send(action, data) {
+            pending++; writeCount++;
+            $('save-status').innerText = '儲存中…';
+            const job = queue.then(() => api(action, data));
+            queue = job.catch(() => {});
+            return job.then(json => {
+                pending--;
+                if (!pending) $('save-status').innerText = '✓ 已儲存';
+                if (json.employees) applyData(json);
+                return json;
+            }).catch(err => {
+                pending--;
+                $('save-status').innerText = '';
+                alert('儲存失敗:' + err.message);
+                if (err.code === 'AUTH') logout(); else refresh(true);
+                throw err;
             });
         }
 
-        async function saveAllData() {
+        function applyData(d) {
+            isAdmin = d.isAdmin;
+            employees = d.employees;
+            config = d.config;
+            passwords = d.passwords || [];
+            if (!employees.some(e => e.unit === selectedUnit)) selectedUnit = employees.length ? employees[0].unit : null;
+            if (!config.activeItems.includes(summaryActiveItem)) summaryActiveItem = config.activeItems[0];
+            updateAdminUI();
+            renderAll();
+        }
+
+        async function refresh(force) {
+            if (!token || (pending && !force)) return;
+            const before = writeCount;
             try {
-                await setDoc(dataDocRef, { employees, config });
-            } catch (error) {
-                console.error("Firebase 儲存失敗:", error);
-                alert("儲存失敗，請檢查網路連線狀態！");
+                const d = await api('load');
+                if (before === writeCount) applyData(d);
+            } catch (err) {
+                if (err.code === 'AUTH') { alert(err.message); logout(); }
             }
         }
 
-        function saveAndRefresh() {
-            saveAllData();
-            renderAll(); // 在 Firebase 尚未同步前先更新本地 UI 體驗較佳
+        async function showLogin() {
+            ['welcome-screen', 'main-app'].forEach(i => $(i).classList.add('hide'));
+            $('login-screen').classList.remove('hide');
+            const sel = $('login-unit');
+            sel.innerHTML = '<option value="">單位清單讀取中…</option>';
+            let units = [];
+            try { units = (await api('units')).units; }
+            catch (err) { alert('連不到後端,請確認網址和部署設定'); }
+            sel.innerHTML = '<option value="">請選擇單位</option>' +
+                units.map(u => `<option value="${u}">${u}</option>`).join('') +
+                '<option value="最高權限">最高權限(管理員)</option>';
         }
-        // ------------------------------------
+
+        async function doLogin(ev) {
+            ev.preventDefault();
+            const unit = $('login-unit').value, password = $('login-password').value;
+            if (!unit || !password) return alert('請選擇單位並輸入密碼');
+            $('login-btn').innerText = '登入中…';
+            $('login-btn').disabled = true;
+            try {
+                const d = await api('login', { unit, password });
+                token = d.token;
+                sessionStorage.setItem('sizeToken', token);
+                $('login-password').value = '';
+                $('login-screen').classList.add('hide');
+                applyData(d);
+                // 上傳 / 下載畫面只有最高權限看得到
+                if (d.isAdmin) showWelcome(); else showMainApp();
+            } catch (err) {
+                alert(err.message);
+            }
+            $('login-btn').innerText = '登入';
+            $('login-btn').disabled = false;
+        }
+
+        function logout() {
+            token = ''; isAdmin = false; employees = []; passwords = []; selectedUnit = null;
+            sessionStorage.removeItem('sizeToken');
+            activeTab = 'list';
+            updateAdminUI();
+            switchTab('list');
+            showLogin();
+        }
+
+        function showWelcome() {
+            $('main-app').classList.add('hide');
+            $('welcome-screen').classList.remove('hide');
+            $('btn-enter').classList.toggle('hide', !employees.length);
+        }
+
+        function showMainApp() {
+            $('login-screen').classList.add('hide');
+            $('welcome-screen').classList.add('hide');
+            $('main-app').classList.remove('hide');
+        }
+
+        function setupFiles() {
+            $('file-input-initial').addEventListener('change', e => handleFile(e, true));
+            $('file-input-incremental').addEventListener('change', e => handleFile(e, false));
+        }
 
         function handleFile(e, isInitial) {
             const file = e.target.files[0];
             if (!file) return;
             const reader = new FileReader();
-            reader.onload = (evt) => {
-                const bstr = evt.target.result;
-                const wb = XLSX.read(bstr, { type: 'binary' });
-                const ws = wb.Sheets[wb.SheetNames[0]];
-                const data = XLSX.utils.sheet_to_json(ws, { header: 1 });
-                
-                if (isInitial) employees = [];
-                const startIndex = (data[0] && (data[0][0] === '單位' || data[0][1] === '姓名')) ? 1 : 0;
-                
-                data.slice(startIndex).forEach((row, i) => {
-                    if (row && row[0] && row[1]) {
-                        const unit = String(row[0]).trim();
-                        const name = String(row[1]).trim();
-                        if (!employees.find(e => e.unit === unit && e.name === name)) {
-                            employees.push({
-                                id: `emp_${Date.now()}_${i}`,
-                                unit, name, gender: null, sizes: {}
-                            });
-                        }
-                    }
-                });
-                
-                if (isInitial) {
-                    isAdmin = true;
-                    sessionStorage.setItem('clothingAdmin', 'true');
-                    updateAdminUI();
-                }
-
-                if (!selectedUnit && employees.length > 0) selectedUnit = employees[0].unit;
-                if (!summaryActiveItem && config.activeItems.length > 0) summaryActiveItem = config.activeItems[0];
-                
-                saveAllData();
-                showMainApp();
-                renderAll();
+            reader.onload = evt => {
+                const wb = XLSX.read(evt.target.result, { type: 'binary' });
+                const data = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
+                const start = (data[0] && (data[0][0] === '單位' || data[0][1] === '姓名')) ? 1 : 0;
+                const rows = data.slice(start).filter(r => r && r[0] && r[1])
+                    .map(r => ({ unit: String(r[0]).trim(), name: String(r[1]).trim() }));
+                if (!rows.length) return alert('檔案裡沒有資料(第一欄單位、第二欄姓名)');
+                const go = replace => send('import', { rows, replace }).then(res => {
+                    showMainApp();
+                    alert(`匯入完成,新增 ${res.added} 人`);
+                }).catch(() => {});
+                if (isInitial && employees.length) {
+                    showConfirmModal('覆蓋名單', `目前已有 ${employees.length} 人,匯入後會清掉現有名單和已填尺寸,確定嗎?`, '確定覆蓋', 'bg-red-600', 'bg-red-50 text-red-500', () => go(true));
+                } else go(false);
             };
             reader.readAsBinaryString(file);
             e.target.value = '';
         }
 
-        function showMainApp() {
-            document.getElementById('welcome-screen').classList.add('hide');
-            document.getElementById('main-app').classList.remove('hide');
+        // 只讀取舊的 Firebase 資料,不會改動它
+        async function importLegacy() {
+            try {
+                const base = 'https://www.gstatic.com/firebasejs/12.9.0/';
+                const { initializeApp } = await import(base + 'firebase-app.js');
+                const { getFirestore, doc, getDoc } = await import(base + 'firebase-firestore.js');
+                const app = initializeApp({ apiKey: 'AIzaSyD4xB2mpR2pUZBMjyTFjX4NVoZw1unotlE', projectId: 'ghgtl-5f69d', appId: '1:528274392886:web:6c6475a0621f497a26d597' }, 'legacy' + Date.now());
+                const snap = await getDoc(doc(getFirestore(app), 'clothingApp_multiItem', 'mainData'));
+                const old = snap.exists() ? snap.data() : {};
+                if (!old.employees || !old.employees.length) return alert('舊系統沒有資料');
+                showConfirmModal('搬移舊資料', `舊系統共有 ${old.employees.length} 人。試算表現有的名單和尺寸會被舊系統資料整個覆蓋,確定嗎?`, '開始搬移', 'bg-indigo-600', 'bg-indigo-50 text-indigo-500', () => {
+                    send('legacy', { rows: old.employees, config: old.config, replace: true }).then(res => {
+                        showMainApp();
+                        alert(`搬移完成,共 ${res.added} 人`);
+                    }).catch(() => {});
+                });
+            } catch (err) {
+                alert('讀不到舊資料:' + err.message);
+            }
         }
 
         function renderAll() {
@@ -570,6 +626,13 @@
                     <button onclick="removeEmployee('${emp.id}')" class="p-2 text-slate-300 hover:text-red-500"><i data-lucide="trash-2" size="18"></i></button>
                 </div>
             `).join('');
+            $('unit-password-list').innerHTML = passwords.map((p, i) => `
+                <div class="p-4 flex items-center justify-between gap-3">
+                    <span class="font-bold text-slate-700 flex-1">${p.unit}</span>
+                    <input id="unit-pw-${i}" value="${p.password}" class="w-32 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-center font-bold">
+                    <button onclick="saveUnitPassword(${i})" class="px-4 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold">更改</button>
+                </div>
+            `).join('') || '<p class="p-4 text-sm text-slate-400">匯入名單後,每個單位會自動產生密碼</p>';
             lucide.createIcons();
         }
 
@@ -629,60 +692,6 @@
             }).join('');
         }
 
-        // --- 互動行為函數 ---
-        function updateGender(id, g) {
-            const emp = employees.find(e => e.id === id);
-            if (emp) emp.gender = emp.gender === g ? null : g;
-            saveAndRefresh();
-        }
-
-        function updateSize(id, item, sz, n) {
-            const emp = employees.find(e => e.id === id);
-            if (!emp) return;
-            let first = emp.sizes[item] || '';
-            let second = getSecond(emp, item);
-            if (n === 2) {
-                if (!first || first === SKIP) return;
-                second = second === sz ? '' : sz;
-            } else if (first === sz) {
-                first = second;   // 取消第 1 件時,第 2 件往前遞補
-                second = '';
-            } else {
-                first = sz;
-                if (sz === SKIP) second = '';
-            }
-            if (first) emp.sizes[item] = first; else delete emp.sizes[item];
-            emp.size2 = emp.size2 || {};
-            if (second) emp.size2[item] = second; else delete emp.size2[item];
-            if (emp.qty) delete emp.qty[item];
-            saveAndRefresh();
-        }
-
-        function toggleProjectItem(item) {
-            if (config.activeItems.includes(item)) {
-                if (config.activeItems.length === 1) {
-                    alert('至少必須保留一個登記項目');
-                    renderManageView();
-                    return;
-                }
-                config.activeItems = config.activeItems.filter(i => i !== item);
-            } else {
-                config.activeItems.push(item);
-            }
-            saveAndRefresh();
-        }
-
-        function addNewProjectItem() {
-            const val = document.getElementById('new-item-name').value.trim();
-            if (!val) return;
-            if (!config.allItems.includes(val)) {
-                config.allItems.push(val);
-                config.activeItems.push(val);
-                document.getElementById('new-item-name').value = '';
-                saveAndRefresh();
-            }
-        }
-
         function setSummaryItem(item) {
             summaryActiveItem = item;
             renderSummary();
@@ -714,24 +723,105 @@
             lucide.createIcons();
         }
 
-        // --- 管理與系統功能 ---
+        // --- 互動行為 ---
+        function updateGender(id, g) {
+            const emp = employees.find(e => e.id === id);
+            if (!emp) return;
+            emp.gender = emp.gender === g ? null : g;
+            renderAll();
+            send('setGender', { id, value: emp.gender || '' }).catch(() => {});
+        }
+
+        function updateSize(id, item, sz, n) {
+            const emp = employees.find(e => e.id === id);
+            if (!emp) return;
+            let first = emp.sizes[item] || '';
+            let second = getSecond(emp, item);
+            if (n === 2) {
+                if (!first || first === SKIP) return;
+                second = second === sz ? '' : sz;
+            } else if (first === sz) {
+                first = second;   // 取消第 1 件時,第 2 件往前遞補
+                second = '';
+            } else {
+                first = sz;
+                if (sz === SKIP) second = '';
+            }
+            if (first) emp.sizes[item] = first; else delete emp.sizes[item];
+            emp.size2 = emp.size2 || {};
+            if (second) emp.size2[item] = second; else delete emp.size2[item];
+            if (emp.qty) delete emp.qty[item];
+            renderAll();
+            send('setSize', { id, item, value: first, value2: second }).catch(() => {});
+        }
+
+        function toggleProjectItem(item) {
+            send('toggleItem', { item }).catch(() => {});
+        }
+
+        function addNewProjectItem() {
+            const item = $('new-item-name').value.trim();
+            if (!item) return;
+            $('new-item-name').value = '';
+            send('addItem', { item }).catch(() => {});
+        }
+
         function removeEmployee(id) {
             const emp = employees.find(e => e.id === id);
-            if (emp) {
-                showConfirmModal('移除人員', `確定移除「${emp.name}」嗎？`, '確定移除', 'bg-red-600', 'bg-red-50 text-red-500', () => {
-                    employees = employees.filter(e => e.id !== id);
-                    saveAndRefresh();
-                });
-            }
+            if (!emp) return;
+            showConfirmModal('移除人員', `確定移除「${emp.name}」嗎?`, '確定移除', 'bg-red-600', 'bg-red-50 text-red-500',
+                () => send('removePerson', { id }).catch(() => {}));
         }
 
         function manualAddEmployee() {
-            const n = document.getElementById('manual-name').value.trim();
-            const u = document.getElementById('manual-unit').value.trim();
-            if (!n || !u) return;
-            employees.push({ id: `man_${Date.now()}`, unit: u, name: n, gender: null, sizes: {} });
-            document.getElementById('manual-name').value = '';
-            saveAndRefresh();
+            const name = $('manual-name').value.trim(), unit = $('manual-unit').value.trim();
+            if (!name || !unit) return;
+            $('manual-name').value = '';
+            send('addPerson', { rows: [{ unit, name }] }).catch(() => {});
+        }
+
+        function goHomeAndClear() {
+            showConfirmModal('清空全部資料', '這將會清空所有名單、尺寸和單位密碼,確定嗎?', '確定清空', 'bg-red-600', 'bg-red-50 text-red-500',
+                () => send('reset').then(showWelcome).catch(() => {}));
+        }
+
+        function saveUnitPassword(i) {
+            const unit = passwords[i].unit, newPassword = $('unit-pw-' + i).value.trim();
+            send('setUnitPassword', { unit, newPassword }).then(() => alert(`「${unit}」密碼已更改`)).catch(() => {});
+        }
+
+        function openPwModal() {
+            ['pw-old', 'pw-new', 'pw-new2'].forEach(i => $(i).value = '');
+            $('password-modal').classList.remove('hide');
+        }
+        function closePwModal() { $('password-modal').classList.add('hide'); }
+
+        async function changePassword() {
+            const oldPassword = $('pw-old').value, newPassword = $('pw-new').value.trim();
+            if (newPassword !== $('pw-new2').value.trim()) return alert('兩次新密碼不一樣');
+            try {
+                await api('changePassword', { oldPassword, newPassword });
+                closePwModal();
+                alert('密碼已修改');
+            } catch (err) {
+                alert(err.message);
+                if (err.code === 'AUTH') logout();
+            }
+        }
+
+        function updateAdminUI() {
+            ['tab-btn-summary', 'tab-btn-manage', 'btn-restart-sys'].forEach(i => $(i).classList.toggle('hide', !isAdmin));
+        }
+
+        function exportEmployeeList() {
+            if (!employees.length) return alert('目前尚無名單資料可匯出');
+            const sorted = [...employees].sort((a, b) => a.unit.localeCompare(b.unit, 'zh-Hant') || a.name.localeCompare(b.name, 'zh-Hant'));
+            const ws = XLSX.utils.aoa_to_sheet([['單位', '姓名'], ...sorted.map(e => [e.unit, e.name])]);
+            ws['!cols'] = [{ wch: 14 }, { wch: 10 }];
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, '員工名單');
+            const d = new Date();
+            XLSX.writeFile(wb, `員工名單總覽_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.xlsx`);
         }
 
         function showConfirmModal(title, message, btnText, btnClass, iconClass, cb) {
@@ -749,57 +839,6 @@
         function closeConfirmModal() {
             document.getElementById('custom-confirm-modal').classList.add('opacity-0', 'pointer-events-none');
             document.getElementById('custom-confirm-box').classList.add('scale-95');
-        }
-
-        function closePasswordModal() {
-            document.getElementById('password-modal').classList.add('opacity-0', 'pointer-events-none');
-            document.getElementById('password-box').classList.add('scale-95');
-        }
-
-        function goHomeAndClear() {
-            showConfirmModal('重新開始', '這將會清空所有登記資料與設定，確定嗎？', '確定清空', 'bg-red-600', 'bg-red-50 text-red-500', async () => {
-                try {
-                    await setDoc(dataDocRef, { employees: [], config: { activeItems: ['短袖'], allItems: [...DEFAULT_ITEMS] } });
-                    window.location.reload();
-                } catch(error) {
-                    console.error("清除錯誤", error);
-                }
-            });
-        }
-
-        function verifyPassword() {
-            const pwd = document.getElementById('admin-password-input').value;
-            if (pwd === '121') {
-                isAdmin = true;
-                sessionStorage.setItem('clothingAdmin', 'true');
-                closePasswordModal();
-                updateAdminUI();
-                renderAll();
-            } else {
-                alert('密碼錯誤');
-            }
-        }
-
-        function toggleAdmin() {
-            if (isAdmin) {
-                isAdmin = false;
-                sessionStorage.removeItem('clothingAdmin');
-                if (activeTab !== 'list') switchTab('list');
-                updateAdminUI();
-                renderAll();
-            } else {
-                document.getElementById('admin-password-input').value = '';
-                document.getElementById('password-modal').classList.remove('opacity-0', 'pointer-events-none');
-                document.getElementById('password-box').classList.remove('scale-95');
-            }
-        }
-
-        function updateAdminUI() {
-            document.getElementById('tab-btn-summary').classList.toggle('hide', !isAdmin);
-            document.getElementById('tab-btn-manage').classList.toggle('hide', !isAdmin);
-            document.getElementById('btn-restart-sys').classList.toggle('hide', !isAdmin);
-            document.getElementById('btn-admin-toggle').innerHTML = isAdmin ? '<i data-lucide="lock" size="18"></i> 退出管理' : '<i data-lucide="unlock" size="18"></i> 管理員登入';
-            lucide.createIcons();
         }
 
         function switchTab(tab) {
@@ -907,7 +946,7 @@
                 });
                 
                 const wsUnit = XLSX.utils.aoa_to_sheet(unitData);
-                const safeSheetName = u.length > 30 ? u.substring(0, 30) : u;
+                const safeSheetName = u.replace(/[\[\]:*?\/\\]/g, '_').substring(0, 30);
                 XLSX.utils.book_append_sheet(wb, wsUnit, safeSheetName);
             });
 
@@ -915,26 +954,24 @@
             XLSX.writeFile(wb, fileName);
         }
 
-        // --- 把需由 HTML onclick 觸發的函數掛載到 global window 上 ---
-        window.downloadTemplate = downloadTemplate;
-        window.toggleMobileMenu = toggleMobileMenu;
-        window.switchTab = switchTab;
-        window.goHomeAndClear = goHomeAndClear;
-        window.toggleAdmin = toggleAdmin;
-        window.renderEmployeeList = renderEmployeeList;
-        window.exportResults = exportResults;
-        window.addNewProjectItem = addNewProjectItem;
-        window.manualAddEmployee = manualAddEmployee;
-        window.renderManageList = renderManageList;
-        window.closeConfirmModal = closeConfirmModal;
-        window.verifyPassword = verifyPassword;
-        window.closePasswordModal = closePasswordModal;
-        window.selectUnit = selectUnit;
-        window.updateGender = updateGender;
-        window.updateSize = updateSize;
-        window.toggleProjectItem = toggleProjectItem;
-        window.removeEmployee = removeEmployee;
-        window.setSummaryItem = setSummaryItem;
+        window.onload = () => {
+            setupFiles();
+            $('confirm-action-btn').onclick = () => {
+                if (confirmActionCallback) confirmActionCallback();
+                closeConfirmModal();
+            };
+            updateAdminUI();
+            lucide.createIcons();
+            if (token) {
+                $('login-screen').classList.add('hide');
+                api('load').then(d => { applyData(d); showMainApp(); }).catch(() => logout());
+            } else showLogin();
+            setInterval(() => {
+                const typing = /INPUT|SELECT/.test(document.activeElement.tagName);
+                if (!document.hidden && !typing) refresh();
+            }, 60000);
+        };
+        window.onbeforeunload = () => pending ? '資料還在儲存中' : undefined;
     </script>
 </body>
 </html>
