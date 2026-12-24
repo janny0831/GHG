@@ -266,6 +266,13 @@
         </main>
     </div>
 
+    <div id="retry-banner" class="hide fixed inset-0 bg-slate-50 z-[120] flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full text-center border border-slate-100">
+            <h2 class="text-xl font-black text-slate-800 mb-3">連線中斷</h2>
+            <p id="retry-text" class="text-slate-500 font-medium"></p>
+        </div>
+    </div>
+
     <div id="custom-confirm-modal" class="fixed inset-0 bg-slate-900/50 z-[100] flex items-center justify-center p-4 opacity-0 pointer-events-none transition-opacity duration-300">
         <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 transform scale-95 transition-transform duration-300" id="custom-confirm-box">
             <div id="confirm-icon-container" class="w-14 h-14 rounded-full flex items-center justify-center mb-5 mx-auto">
@@ -320,6 +327,13 @@
         const sget = k => { try { return sessionStorage.getItem(k) || ''; } catch (e) { return memStore[k] || ''; } };
         const sset = (k, v) => { memStore[k] = v; try { sessionStorage.setItem(k, v); } catch (e) {} };
         const sdel = k => { delete memStore[k]; try { sessionStorage.removeItem(k); } catch (e) {} };
+        // 單位帳號的長期憑證放 localStorage(關掉瀏覽器也在),最高權限仍只放本分頁
+        const lget = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return memStore['L:' + k] || ''; } };
+        const lset = (k, v) => { memStore['L:' + k] = v; try { localStorage.setItem(k, v); } catch (e) {} };
+        const ldel = k => { delete memStore['L:' + k]; try { localStorage.removeItem(k); } catch (e) {} };
+        const LONG_KEY = 'sizeLongToken_v1';
+        let lastRenewedTok = '';   // 本分頁上次續期寫進 localStorage 的那一把
+        function saveToken(t, admin) { if (admin) sset('sizeToken', t); else { lset(LONG_KEY, t); sdel('sizeToken'); } }
         function safeIcons() { try { if (window.lucide) lucide.createIcons(); } catch (e) {} }
         // 把可能被拿來插入網頁程式碼的字元拿掉(後端已經清過一次,這裡再保險一次)
         const scrub = v => String(v == null ? '' : v).replace(/[<>"'`\\&]/g, '');
@@ -330,7 +344,7 @@
         let passwords = [];
         let selectedUnit = null, activeTab = 'list', summaryActiveItem = null;
         let isMobileMenuOpen = false, isAdmin = false, confirmActionCallback = null;
-        let token = sget('sizeToken');
+        let token = sget('sizeToken') || lget(LONG_KEY);
         let queue = Promise.resolve(), pending = 0, writeCount = 0;
         const $ = id => document.getElementById(id);
 
@@ -370,7 +384,14 @@
                     e.code = 'NET';
                     throw e;
                 } finally { clearTimeout(timer); }
-                if (json && json.ok) return json;
+                if (json && json.ok) {
+                    // 長期憑證續期:後端換發新憑證時,存起來(只在這分頁還登入著、且用的是長期憑證時)
+                    if (action !== 'login' && json.token && tok && tok === token && tok.indexOf('z1.') === 0 && String(json.token).indexOf('z1.') === 0) {
+                        const cur = lget(LONG_KEY);   // 只有裡面還是本分頁用的(或本分頁上次續期寫的)那一把才寫回;已被清掉(別分頁登出)或換成別的就不寫
+                        if (cur && (cur === token || cur === lastRenewedTok)) { saveToken(json.token, false); lastRenewedTok = json.token; }
+                    }   // 只更新 localStorage(下次開頁用新的);本分頁的 token 不換,避免其他「是否同一次登入」的判斷失準
+                    return json;
+                }
                 if (json && json.code === 'BUSY' && attempt < 3) { await sleep(1500 * (attempt + 1)); continue; }
                 const e = new Error((json && json.error) || '發生錯誤');
                 e.code = (json && json.code) || '';
@@ -398,7 +419,7 @@
                 $('save-status').innerText = '';
                 if (err.code === 'LOGGEDOUT' || !token || token !== my) throw err;   // 已經登出或換人登入:不再跳提示、也不動新的登入
                 alert('儲存失敗:' + err.message);
-                if (err.code === 'AUTH') logout(); else refresh(true);
+                if (err.code === 'AUTH') onAuthFail(my, null); else refresh(true);
                 throw err;
             });
         }
@@ -431,7 +452,7 @@
                 if (token !== my) return;   // 等待期間已登出或換人登入:這份舊回應丟掉
                 if (before === writeCount) applyData(d);
             } catch (err) {
-                if (err.code === 'AUTH' && token && token === my) { alert(err.message); logout(); }
+                if (err.code === 'AUTH' && token && token === my) onAuthFail(my, err.message);
             }
         }
 
@@ -457,7 +478,7 @@
             try {
                 const d = await api('login', { unit, password });
                 token = d.token;
-                sset('sizeToken', token);
+                saveToken(token, d.isAdmin === true);
                 $('login-password').value = '';
                 $('login-screen').classList.add('hide');
                 applyData(d);
@@ -482,10 +503,29 @@
             } finally { loggingOut = false; }
         }
 
-        function logout() {
+        // 收到 AUTH(憑證失效):若 localStorage 已經是別的分頁換上的新憑證就改用新的;只有 localStorage 裡還是這把舊的才刪除
+        async function onAuthFail(usedTok, msg) {
+            if (token !== usedTok) return;
+            const stored = lget(LONG_KEY);
+            if (usedTok.indexOf('z1.') === 0 && stored && stored !== usedTok) {
+                token = stored;
+                try {
+                    const d = await api('load');
+                    if (token === stored) { applyData(d); showMainApp(); }
+                } catch (err) {
+                    if (err.code === 'AUTH' && token === stored) onAuthFail(stored, err.message);
+                }
+                return;
+            }
+            if (msg) alert(msg);
+            logout(true, usedTok);
+        }
+
+        function logout(fromAuth, usedTok) {
             if (token) { try { api('logout').catch(() => {}); } catch (e) {} }
             token = ''; isAdmin = false; employees = []; passwords = []; selectedUnit = null;
             sdel('sizeToken');
+            if (!fromAuth || lget(LONG_KEY) === usedTok) ldel(LONG_KEY);   // 自己按登出:一定刪;憑證失效:只刪同一把
             activeTab = 'list';
             updateAdminUI();
             switchTab('list');
@@ -854,13 +894,14 @@
             const oldPassword = $('pw-old').value, newPassword = $('pw-new').value.trim();
             if (newPassword !== $('pw-new2').value.trim()) return alert('兩次新密碼不一樣');
             if (!/^[A-Za-z0-9]{8,32}$/.test(newPassword)) return alert('密碼請用 8 到 32 個英文或數字');
+            const usedTok = token;
             try {
-                await api('changePassword', { oldPassword, newPassword });
+                const cr = await api('changePassword', { oldPassword, newPassword });
+                if (cr.token) { token = cr.token; saveToken(token, false); }   // 改完密碼換發的新憑證
                 closePwModal();
                 alert('密碼已修改');
             } catch (err) {
-                alert(err.message);
-                if (err.code === 'AUTH') logout();
+                if (err.code === 'AUTH') onAuthFail(usedTok, err.message); else alert(err.message);
             }
         }
 
@@ -1005,11 +1046,58 @@
                 XLSX.utils.book_append_sheet(wb, wsUnit, safeSheetName);
             });
 
+            // --- 3. 新增「各項目統計」工作表:每個登記項目一張,女生表在上、男生表在下,每個單位一列(數字是件數) ---
+            const yearStr = now.getFullYear();
+            const colL = i => XLSX.utils.encode_col(i);
+            const noGender = employees.filter(e => e.gender !== '男' && e.gender !== '女').length;
+            const newSheetNames = [];
+            config.activeItems.forEach(item => {
+                const aoa = [[`${yearStr}年 ${item}制服尺寸統計`]];
+                ['女', '男'].forEach((g, gi) => {
+                    if (gi) aoa.push([]);
+                    aoa.push(['NO.', '部門名稱', '性別', ...SIZES, SKIP, '合計']);
+                    const first = aoa.length + 1;   // 第一列資料的 Excel 列號
+                    units.forEach((u, i) => {
+                        const list = employees.filter(e => e.unit === u && e.gender === g);
+                        const r = aoa.length + 1;
+                        const row = [i + 1, u, g];
+                        SIZES.forEach(sz => row.push(countSize(list, item, sz)));
+                        row.push(list.filter(e => e.sizes[item] === SKIP).length);
+                        const rowSum = row.slice(3).reduce((a, b) => a + b, 0);
+                        row.push({ t: 'n', f: `SUM(D${r}:M${r})`, v: rowSum });
+                        aoa.push(row);
+                    });
+                    const last = aoa.length;
+                    const total = ['', '統計量', g];
+                    for (let c = 3; c <= 13; c++) {
+                        let v = 0;
+                        for (let k = first - 1; k < last; k++) { const cell = aoa[k][c]; v += (cell && typeof cell === 'object' ? cell.v : cell) || 0; }
+                        total.push({ t: 'n', f: `SUM(${colL(c)}${first}:${colL(c)}${last})`, v });
+                    }
+                    aoa.push(total);
+                    aoa.push(['', '庫存量', g]);   // 留空白,下載後自己在 Excel 填
+                    const buyRow = aoa.length + 1;
+                    aoa.push(['', '增購量', g, null, null, null, null, null, null, null, null, null, null, { t: 'n', f: `SUM(D${buyRow}:M${buyRow})`, v: 0 }]);
+                });
+                if (noGender > 0) { aoa.push([]); aoa.push([`註:數字為件數;有 ${noGender} 人尚未選性別,不列入本表。`]); }
+                const wsItem = XLSX.utils.aoa_to_sheet(aoa);
+                wsItem['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 13 } }];
+                wsItem['!cols'] = [{ wch: 6 }, { wch: 18 }, { wch: 6 }, ...SIZES.map(() => ({ wch: 6 })), { wch: 7 }, { wch: 8 }];
+                let nm = (item + '統計').replace(/[\[\]:*?\/\\]/g, '_').substring(0, 28), k2 = 2;
+                while (wb.SheetNames.includes(nm)) nm = nm.substring(0, 26) + '_' + (k2++);
+                XLSX.utils.book_append_sheet(wb, wsItem, nm);
+                newSheetNames.push(nm);
+            });
+            // 新工作表排在「全公司總計」後面,原本的內容都保留
+            const firstName = wb.SheetNames[0];
+            wb.SheetNames = [firstName, ...newSheetNames, ...wb.SheetNames.filter(n => n !== firstName && !newSheetNames.includes(n))];
+
             const fileName = `尺寸登記統計報表_${Math.floor(Math.random()*100)}.xlsx`;
             XLSX.writeFile(wb, fileName);
         }
 
         window.onload = () => {
+            try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}   // 請瀏覽器盡量保留已記住的登入
             setupFiles();
             $('confirm-action-btn').onclick = () => {
                 if (confirmActionCallback) confirmActionCallback();
@@ -1020,11 +1108,22 @@
             if (token) {
                 $('login-screen').classList.add('hide');
                 const myTok = token;
-                api('load').then(d => { if (token !== myTok) return; applyData(d); showMainApp(); }).catch(err => {
-                    if (token !== myTok) return;
-                    if (err.code === 'AUTH') logout();
-                    else { alert(err.message + '(登入狀態已保留,請重新整理頁面再試)'); showLogin(); }
-                });
+                const tryLoad = n => {
+                    if (token !== myTok) { $('retry-banner').classList.add('hide'); return; }
+                    api('load').then(d => {
+                        if (token !== myTok) return;
+                        $('retry-banner').classList.add('hide');
+                        applyData(d); showMainApp();
+                    }).catch(err => {
+                        if (token !== myTok) return;
+                        if (err.code === 'AUTH') { $('retry-banner').classList.add('hide'); onAuthFail(myTok, null); return; }
+                        // 不是登入問題(斷網、系統忙):不顯示登入畫面,提示後自動重試
+                        $('retry-text').innerText = err.message + '(登入狀態已保留,第 ' + (n + 1) + ' 次自動重試中…)';
+                        $('retry-banner').classList.remove('hide');
+                        setTimeout(() => tryLoad(n + 1), Math.min(30000, 3000 * (n + 1)));
+                    });
+                };
+                tryLoad(0);
             } else showLogin();
             setInterval(() => {
                 const typing = /INPUT|SELECT/.test(document.activeElement.tagName);
