@@ -101,6 +101,9 @@
             </div>
             
             <div class="p-4 border-t border-slate-200 space-y-2 pb-10 md:pb-4">
+                <button id="btn-clear-sizes" onclick="clearAllSizes()" class="w-full py-2.5 flex items-center justify-center gap-2 text-sm font-bold text-slate-500 bg-slate-50 rounded-xl hover:bg-slate-100 transition active:scale-95 border border-slate-200">
+                    <i data-lucide="eraser" size="18"></i> 清空全部尺寸
+                </button>
                 <button id="btn-restart-sys" onclick="goHomeAndClear()" class="w-full py-2.5 flex items-center justify-center gap-2 text-sm font-bold text-slate-500 bg-slate-50 rounded-xl hover:bg-slate-100 transition active:scale-95 border border-slate-200">
                     <i data-lucide="refresh-ccw" size="18"></i> 清空全部資料
                 </button>
@@ -327,13 +330,13 @@
         const sget = k => { try { return sessionStorage.getItem(k) || ''; } catch (e) { return memStore[k] || ''; } };
         const sset = (k, v) => { memStore[k] = v; try { sessionStorage.setItem(k, v); } catch (e) {} };
         const sdel = k => { delete memStore[k]; try { sessionStorage.removeItem(k); } catch (e) {} };
-        // 單位帳號的長期憑證放 localStorage(關掉瀏覽器也在),最高權限仍只放本分頁
+        // 長期憑證(單位帳號和最高權限)放 localStorage,關掉瀏覽器也在
         const lget = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return memStore['L:' + k] || ''; } };
         const lset = (k, v) => { memStore['L:' + k] = v; try { localStorage.setItem(k, v); } catch (e) {} };
         const ldel = k => { delete memStore['L:' + k]; try { localStorage.removeItem(k); } catch (e) {} };
         const LONG_KEY = 'sizeLongToken_v1';
         let lastRenewedTok = '';   // 本分頁上次續期寫進 localStorage 的那一把
-        function saveToken(t, admin) { if (admin) sset('sizeToken', t); else { lset(LONG_KEY, t); sdel('sizeToken'); } }
+        function saveToken(t) { lset(LONG_KEY, t); sdel('sizeToken'); }
         function safeIcons() { try { if (window.lucide) lucide.createIcons(); } catch (e) {} }
         // 把可能被拿來插入網頁程式碼的字元拿掉(後端已經清過一次,這裡再保險一次)
         const scrub = v => String(v == null ? '' : v).replace(/[<>"'`\\&]/g, '');
@@ -869,8 +872,13 @@
         }
 
         function goHomeAndClear() {
-            showConfirmModal('清空全部資料', '這將會清空所有名單、尺寸和單位密碼,確定嗎?', '確定清空', 'bg-red-600', 'bg-red-50 text-red-500',
+            showConfirmModal('清空全部資料', '這會刪除:所有單位、所有人員、所有人選的尺寸,以及單位密碼,項目設定也會回到預設。清完等於什麼都沒有,要重新匯入名單。系統會先自動備份。確定嗎?', '確定清空', 'bg-red-600', 'bg-red-50 text-red-500',
                 () => send('reset').then(showWelcome).catch(() => {}));
+        }
+
+        function clearAllSizes() {
+            showConfirmModal('清空全部尺寸', '這會清掉所有人選的尺寸和性別,大家要重新選。單位、人員名單、密碼和項目設定都會保留。系統會先自動備份。確定嗎?', '確定清空尺寸', 'bg-red-600', 'bg-red-50 text-red-500',
+                () => send('clearSizes').then(() => alert('已清空全部尺寸,大家可以重新選了')).catch(() => {}));
         }
 
         function saveUnitPassword(i) {
@@ -906,7 +914,7 @@
         }
 
         function updateAdminUI() {
-            ['tab-btn-summary', 'tab-btn-manage', 'btn-restart-sys'].forEach(i => $(i).classList.toggle('hide', !isAdmin));
+            ['tab-btn-summary', 'tab-btn-manage', 'btn-clear-sizes', 'btn-restart-sys'].forEach(i => $(i).classList.toggle('hide', !isAdmin));
         }
 
         function exportEmployeeList() {
